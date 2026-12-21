@@ -2,6 +2,12 @@
 
 All notable changes to `k-digest-murmur` follow [SemVer 2.0.0](https://semver.org/) and the K ecosystem versioning policy.
 
+## [0.3.0] - 2026-12-22
+
+### Added
+- Added one-shot `hash32`, `hash64`, `hex_digest`, `digest_size`, and streaming `reset` APIs.
+- Optimized `update` and `mix_bytes` hot paths by removing per-block sub-slicing and avoiding `State` allocation on one-shot calls.
+
 ## [0.2.2] - 2026-12-21
 
 ### Performance & Verification

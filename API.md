@@ -3,8 +3,16 @@
 建议导入名为 `digest_murmur`。以下为讨论用伪签名，未承诺 K ABI。
 
 ```text
-mix_bytes(input, options) -> Result
-murmur_diagnostic(error) -> Diagnostic
+mix_bytes(alg, s, seed, out) -> i64
+init(st, alg, seed) -> i64
+update(st, s) -> i64
+finish(st, out) -> i64
+reset(st, seed) -> i64
+digest_size(alg) -> i64
+hash32(s, seed) -> u32
+hash64(s, seed) -> u64
+hex_digest(alg, s, seed, out) -> i64
+murmur_diagnostic(error) -> const u8[:]
 ```
 
 | 契约 | 含义 |

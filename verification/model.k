@@ -16,4 +16,11 @@ fn main() {
         }
         law(k, i < 2, rc == 0, ok); k += 1;
     } } }
+    let h32 = digest_murmur::hash32(data[0..33], 42);
+    let h64 = digest_murmur::hash64(data[0..33], 42);
+    var hx = str(""); let hrc = digest_murmur::hex_digest("Murmur3-x86-32", "abc", 0, hx);
+    var rst = digest_murmur::State { .. }; digest_murmur::init(rst, "Murmur3-x86-32", 0);
+    digest_murmur::update(rst, "xyz"); digest_murmur::reset(rst, 42); digest_murmur::update(rst, data[0..33]);
+    var ro = str(""); digest_murmur::finish(rst, ro);
+    law(k, true, hrc == 0, h32 == 0xceba6008 && h64 != 0 && hx[..] == "fa93ddb3" && digest_murmur::digest_size("Murmur3-x64-128") == 16 && ro.len == 4);
 }
