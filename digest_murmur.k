@@ -1,41 +1,97 @@
 namespace digest_murmur;
 import std;
 struct State { width: i64 = 0, a: u64 = 0, b: u64 = 0, count: u64 = 0, tail: u8[16] = [0; 16] }
-fn murmur_diagnostic(rc: i64) -> const u8[:] { if rc == 0 { return "ok"; } if rc == 1 { return "unsupported algorithm"; } return "inactive context"; }
+inline fn murmur_diagnostic(rc: i64) -> const u8[:] { if rc == 0 { return "ok"; } if rc == 1 { return "unsupported algorithm"; } return "inactive context"; }
 fn init(st: State&, alg: const u8[:], seed: u32) -> i64 {
     let width = if alg == "Murmur3-x86-32" { 4 } else if alg == "Murmur3-x64-128" { 16 } else { 0 };
     if width == 0 { return 1; } st = State { width: width, a: seed, b: seed, .. }; return 0;
 }
-fn word(s: const u8[:]) -> u64 { var x: u64 = 0; for c, j in s { x |= (c as u64) << (8 * j); } return x; }
-fn mix(st: State&, n: i64) {
+inline fn ld32(b: const u8[:], o: i64) -> u32 {
+    return (b[o] as u32) | ((b[o + 1] as u32) << 8) | ((b[o + 2] as u32) << 16) | ((b[o + 3] as u32) << 24);
+}
+inline fn ld64(b: const u8[:], o: i64) -> u64 {
+    return (b[o] as u64) | ((b[o + 1] as u64) << 8) | ((b[o + 2] as u64) << 16) | ((b[o + 3] as u64) << 24)
+         | ((b[o + 4] as u64) << 32) | ((b[o + 5] as u64) << 40) | ((b[o + 6] as u64) << 48) | ((b[o + 7] as u64) << 56);
+}
+inline fn word_tail(s: const u8[:], lo: i64, hi: i64) -> u64 {
+    var x: u64 = 0; var i = lo; var sh = 0;
+    while i >= 0 && i < hi && i < 16 { x |= (s[i] as u64) << sh; i += 1; sh += 8; }
+    return x;
+}
+inline fn mix(st: State&, n: i64) {
     if st.width == 4 {
-        let k = word(st.tail[0..n]) as u32; var x = st.a as u32;
+        let k = word_tail(st.tail[..], 0, n) as! u32; var x = st.a as! u32;
         x ^= rotl(k * 0xcc9e2d51, 15) * 0x1b873593;
-        if n == 4 { x = rotl(x, 13) * 5 + 0xe6546b64; } st.a = x; return;
+        if n == 4 { x = rotl(x, 13) * 5 + 0xe6546b64; } st.a = x as u64; return;
     }
     let c1: u64 = 0x87c37b91114253d5; let c2: u64 = 0x4cf5ad432745937f;
-    st.a ^= rotl(word(st.tail[0..min(n, 8)]) * c1, 31) * c2;
+    let hi1 = if n < 8 { n } else { 8 };
+    st.a ^= rotl(word_tail(st.tail[..], 0, hi1) * c1, 31) * c2;
     if n == 16 { st.a = (rotl(st.a, 27) + st.b) * 5 + 0x52dce729; }
-    if n > 8 { st.b ^= rotl(word(st.tail[8..n]) * c2, 33) * c1; }
+    if n > 8 { st.b ^= rotl(word_tail(st.tail[..], 8, n) * c2, 33) * c1; }
     if n == 16 { st.b = (rotl(st.b, 31) + st.a) * 5 + 0x38495ab5; }
 }
 fn update(st: State&, s: const u8[:]) -> i64 {
     if st.width == 0 { return 2; }
-    for c in s { let j = (st.count & (st.width - 1) as u64) as i64; st.tail[j] = c; st.count += 1; if j + 1 == st.width { let n = st.width; mix(st, n); } }
-    return 0;
-}
-fn avalanche(input: u64) -> u64 { var x = input; x ^= x >> 33; x *= 0xff51afd7ed558ccd; x ^= x >> 33; x *= 0xc4ceb9fe1a85ec53; return x ^ (x >> 33); }
-fn finish(st: const State&, out: u8[>..]&) -> i64 {
-    if st.width == 0 { return 2; } var v = st; let n = (v.count & ((v.width - 1) as u64)) as i64; if n > 0 { mix(v, n); }
-    if v.width == 4 {
-        var h = (v.a ^ v.count) as! u32; h ^= h >> 16; h *= 0x85ebca6b; h ^= h >> 13; h *= 0xc2b2ae35; h ^= h >> 16;
-        for i in 4 { out.push((h >> (8 * i)) as! u8); }
+    var pos: i64 = 0;
+    let n = s.len;
+    let w = st.width;
+    let rem = (st.count & ((w - 1) as u64)) as i64;
+    if rem > 0 && n > 0 {
+        let need = w - rem;
+        let take = if n < need { n } else { need };
+        for i in take { st.tail[(rem + i) & 15] = s[i]; }
+        st.count += take as u64; pos = take;
+        if rem + take == w { mix(st, w); }
+    }
+    if w == 4 {
+        var h = st.a as! u32;
+        while pos >= 0 && pos + 4 <= n {
+            let k = ld32(s[pos..pos + 4], 0);
+            h ^= rotl(k * 0xcc9e2d51, 15) * 0x1b873593;
+            h = rotl(h, 13) * 5 + 0xe6546b64;
+            pos += 4; st.count += 4;
+        }
+        st.a = h as u64;
     } else {
-        v.a ^= v.count; v.b ^= v.count; v.a += v.b; v.b += v.a; v.a = avalanche(v.a); v.b = avalanche(v.b); v.a += v.b; v.b += v.a;
-        for x in [v.a, v.b] { for i in 8 { out.push((x >> (8 * i)) as! u8); } }
+        let c1: u64 = 0x87c37b91114253d5; let c2: u64 = 0x4cf5ad432745937f;
+        var a = st.a; var b = st.b;
+        while pos >= 0 && pos + 16 <= n {
+            let sl = s[pos..pos + 16];
+            a ^= rotl(ld64(sl, 0) * c1, 31) * c2;
+            a = (rotl(a, 27) + b) * 5 + 0x52dce729;
+            b ^= rotl(ld64(sl, 8) * c2, 33) * c1;
+            b = (rotl(b, 31) + a) * 5 + 0x38495ab5;
+            pos += 16; st.count += 16;
+        }
+        st.a = a; st.b = b;
+    }
+    if pos >= 0 && pos < n {
+        let left = n - pos;
+        let src = s[pos..n];
+        for i in left { st.tail[i & 15] = src[i]; }
+        st.count += left as u64;
     }
     return 0;
 }
-fn mix_bytes(alg: const u8[:], s: const u8[:], seed: u32, out: u8[>..]&) -> i64 {
+inline fn avalanche(input: u64) -> u64 { var x = input; x ^= x >> 33; x *= 0xff51afd7ed558ccd; x ^= x >> 33; x *= 0xc4ceb9fe1a85ec53; return x ^ (x >> 33); }
+fn finish(st: const State&, out: u8[>..]&) -> i64 {
+    if st.width == 0 { return 2; }
+    var v = st;
+    let n = (v.count & ((v.width - 1) as u64)) as i64;
+    if n > 0 { mix(v, n); }
+    if v.width == 4 {
+        var h = (v.a ^ v.count) as! u32; h ^= h >> 16; h *= 0x85ebca6b; h ^= h >> 13; h *= 0xc2b2ae35; h ^= h >> 16;
+        var b4: u8[4] = [(h & 255) as! u8, ((h >> 8) & 255) as! u8, ((h >> 16) & 255) as! u8, (h >> 24) as! u8];
+        out.append(b4[..]);
+    } else {
+        v.a ^= v.count; v.b ^= v.count; v.a += v.b; v.b += v.a; v.a = avalanche(v.a); v.b = avalanche(v.b); v.a += v.b; v.b += v.a;
+        var b16: u8[16] = [0; 16];
+        for i in 8 { b16[i] = ((v.a >> (i << 3)) & 255) as! u8; b16[8 + i] = ((v.b >> (i << 3)) & 255) as! u8; }
+        out.append(b16[..]);
+    }
+    return 0;
+}
+inline fn mix_bytes(alg: const u8[:], s: const u8[:], seed: u32, out: u8[>..]&) -> i64 {
     var st = State { .. }; let rc = init(st, alg, seed); if rc != 0 { return rc; } update(st, s); return finish(st, out);
 }
