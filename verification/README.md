@@ -1,19 +1,19 @@
 # 有限域契约验证
 
-- 实现提交 `b0a52f72256f71ac30043bd3cf457ef16b991225`，工具 `k v0.8.5 (runtime 05df1a2ae2ee)`
+- 实现提交 `d22124ae87dab74b0a73bcd6859da6323580e095`，工具 `k v0.8.5 (runtime 05df1a2ae2ee)`
 - [端到端程序](../tests/e2e.k) 通过。验证范围为实现 https://github.com/aappleby/smhasher/blob/master/src/MurmurHash3.cpp 对应的 x86 32 位和 x64 128 位算法，支持 32 位种子、分段更新和非破坏性快照，输出小端字节。拒绝未指定变体的名称。未覆盖 x86 128 位。本库仅用于非加密散列。
-- [独立判据及枚举](model.k) 生成 306 个观察值，期望为真的有 204 个，为假的有 102 个。
+- [独立判据及枚举](model.k) 生成 307 个观察值，期望为真的有 205 个，为假的有 102 个。
 - 输入边界为三种名称与三个种子、0–33 字节递增序列，使用 mmh3 5.2.0 固定向量比对整块和逐字节结果、尾块及失败保留。另测 abc、无效初始化后继续和快照重放。
-- 契约文件 SHA-256 为 `f219e6f89a50a1134954bb2524621128ddbd5b89340caffc13671e795f810543`。
+- 契约文件 SHA-256 为 `8d97216469f8fa51a415b8809de5e789c5d4635a164ac1146fe01c7fdfafbadb`。
 
 ## 结果
 
 ```text
-states: 611 generated, 306 distinct, 0 left on queue, depth 2
-actions (times enabled): Done=305 Evaluate=305
-VERDICT: PASS
 states: 613 generated, 307 distinct, 0 left on queue, depth 2
 actions (times enabled): Done=306 Evaluate=306
+VERDICT: PASS
+states: 615 generated, 308 distinct, 0 left on queue, depth 2
+actions (times enabled): Done=307 Evaluate=307
 VERDICT: PASS
 ```
 
